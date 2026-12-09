@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}收支总览 · 拾记{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div>
+    <div class="eyebrow">YOUR MONEY, IN FOCUS</div>
+    <h1>收支总览</h1>
+    <p class="page-subtitle">每一笔都有迹可循，看看这个月的收支节奏。</p>
+  </div>
+  <a class="button button-primary" href="{{ url_for('main.create_entry') }}"><span class="button-plus">＋</span> 新增记录</a>
+</section>
+
+<form class="filter-bar" method="get" action="{{ url_for('main.dashboard') }}">
+  <label class="filter-field month-filter"><span>统计月份</span><input type="month" name="month" value="{{ filters.month }}"></label>
+  <label class="filter-field"><span>收支类型</span>
+    <select name="type">
+      <option value="">全部类型</option>
+      <option value="expense" {% if filters.entry_type == 'expense' %}selected{% endif %}>支出</option>
+      <option value="income" {% if filters.entry_type == 'income' %}selected{% endif %}>收入</option>
+    </select>
+  </label>
+  <label class="filter-field"><span>分类</span>
+    <select name="category">
+      <option value="">全部分类</option>
+      {% for category in categories %}
+        <option value="{{ category.id }}" {% if filters.category_id == category.id %}selected{% endif %}>{{ category.name }} · {{ entry_type_labels[category.entry_type] }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <div class="filter-actions"><button class="button button-dark" type="submit">应用筛选</button><a class="button button-quiet" href="{{ url_for('main.dashboard') }}">重置</a></div>
+</form>
+
+<section class="summary-grid" aria-label="月度汇总">
+  <article class="summary-card balance-card">
+    <div class="summary-top"><span class="summary-label">本月结余</span><span class="summary-icon mint">↗</span></div>
+    <div class="summary-value">{{ month_balance|money }}</div>
+    <div class="summary-caption">{{ filters.month }} · 收入减去支出</div>
+  </article>
+  <article class="summary-card">
+    <div class="summary-top"><span class="summary-label">本月收入</span><span class="summary-icon blue">＋</span></div>
+    <div class="summary-value">{{ month_income|money }}</div>
+    <div class="summary-caption">所选条件下的收入合计</div>
+  </article>
+  <article class="summary-card">
+    <div class="summary-top"><span class="summary-label">本月支出</span><span class="summary-icon coral">－</span></div>
+    <div class="summary-value">{{ month_expense|money }}</div>
+    <div class="summary-caption">所选条件下的支出合计</div>
+  </article>
+  <article class="summary-card">
+    <div class="summary-top"><span class="summary-label">记录笔数</span><span class="summary-icon lilac">▤</span></div>
+    <div class="summary-value">{{ total_entries }}<span class="summary-unit">笔</span></div>
+    <div class="summary-caption">{{ filters.month }} · 当前筛选</div>
+  </article>
+</section>
+
+<section class="charts-grid" aria-label="收支统计图表">
+  <article class="panel chart-panel pie-panel">
+    <div class="panel-heading"><div><h2>支出分类</h2><p>{{ filters.month }} · 分类占比</p></div><span class="panel-kicker">EXPENSES</span></div>
+    <div id="expense-chart" class="chart chart-donut" role="img" aria-label="当月支出分类占比饼图"></div>
+    <div id="expense-empty" class="chart-empty" hidden>当前筛选下暂无支出记录</div>
+  </article>
+  <article class="panel chart-panel trend-panel">
+    <div class="panel-heading"><div><h2>收支趋势</h2><p>近六个月 · 按月对比</p></div><span class="panel-kicker">6 MONTHS</span></div>
+    <div id="monthly-chart" class="chart chart-wide" role="img" aria-label="近六个月收入和支出柱状图"></div>
+    <div id="monthly-empty" class="chart-empty" hidden>近六个月暂无符合条件的记录</div>
+  </article>
+  <article class="panel chart-panel daily-panel">
+    <div class="panel-heading"><div><h2>每日支出</h2><p>{{ filters.month }} · 每日变化</p></div><span class="panel-kicker">DAILY</span></div>
+    <div id="daily-chart" class="chart chart-line" role="img" aria-label="当月每日支出折线图"></div>
+    <div id="daily-empty" class="chart-empty" hidden>当前筛选下暂无支出记录</div>
+  </article>
+</section>
+
+<section class="panel records-panel" id="records">
+  <div class="records-heading">
+    <div><div class="panel-heading records-title"><div><h2>账目明细</h2><p>{{ filters.month }} · 共 {{ total_entries }} 笔记录</p></div></div></div>
+    <a class="text-action" href="{{ url_for('main.create_entry') }}">添加记录 <span aria-hidden="true">↗</span></a>
+  </div>
+  {% if entries %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>项目</th><th>分类</th><th>日期</th><th>金额</th><th class="action-column">操作</th></tr></thead>
+      <tbody>
+        {% for entry in entries %}
+        <tr>
+          <td><div class="entry-title"><span class="category-mark {% if entry.entry_type == 'income' %}mark-income{% endif %}">{{ entry.category.name[:1] }}</span><span><strong>{{ entry.note or entry.category.name }}</strong><small>{{ '收入' if entry.entry_type == 'income' else '支出' }}记录</small></span></div></td>
+          <td><span class="category-pill">{{ entry.category.name }}</span></td>
+          <td class="date-cell">{{ entry.occurred_on.strftime('%Y-%m-%d') }}</td>
+          <td class="amount-cell {% if entry.entry_type == 'income' %}amount-income{% endif %}">{{ '+' if entry.entry_type == 'income' else '−' }}{{ entry.amount|money }}</td>
+          <td class="row-actions">
+            <a class="icon-button" href="{{ url_for('main.edit_entry', entry_id=entry.id, month=filters.month, category=filters.category_id, type=filters.entry_type) }}" aria-label="编辑记录">编辑</a>
+            <form method="post" action="{{ url_for('main.delete_entry', entry_id=entry.id, month=filters.month, category=filters.category_id, type=filters.entry_type) }}" onsubmit="return confirm('确定删除这条记录吗？删除后无法恢复。')">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="icon-button danger-action" type="submit">删除</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="table-footer"><span>显示第 {{ page }} / {{ page_count }} 页</span><div class="pagination">
+    {% if page > 1 %}<a href="{{ url_for('main.dashboard', month=filters.month, category=filters.category_id, type=filters.entry_type, page=page-1) }}">上一页</a>{% else %}<span class="disabled">上一页</span>{% endif %}
+    {% if page < page_count %}<a href="{{ url_for('main.dashboard', month=filters.month, category=filters.category_id, type=filters.entry_type, page=page+1) }}">下一页</a>{% else %}<span class="disabled">下一页</span>{% endif %}
+  </div></div>
+  {% else %}
+  <div class="empty-table"><span class="empty-illustration">◌</span><strong>这个月还没有记录</strong><span>调整筛选条件，或者先记下第一笔收支。</span><a class="button button-primary button-small" href="{{ url_for('main.create_entry') }}">新增记录</a></div>
+  {% endif %}
+</section>
+
+<details class="category-manager">
+  <summary>管理自定义分类 <span>＋</span></summary>
+  <form method="post" action="{{ url_for('main.create_category') }}" class="category-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="filter-field"><span>分类名称</span><input type="text" name="name" maxlength="40" required placeholder="例如：宠物"></label>
+    <label class="filter-field"><span>分类类型</span><select name="entry_type"><option value="expense">支出</option><option value="income">收入</option></select></label>
+    <button class="button button-dark button-small" type="submit">添加分类</button>
+  </form>
+</details>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
+<script id="chart-data" type="application/json">{{ {'pie': pie_data, 'months': month_labels, 'income': income_values, 'expense': expense_values, 'days': daily_labels, 'daily': daily_values, 'hasMonthly': has_monthly_data, 'hasDaily': has_daily_data}|tojson }}</script>
+{% endblock %}
