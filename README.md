@@ -2,6 +2,8 @@
 
 # 拾记 · 个人记账本
 
+代码仓库：[GitHub](https://github.com/WlmM2123/sk3017-bookkeeping)
+
 基于 Flask、MySQL、SQLAlchemy 和 ECharts 的个人记账应用，按收支总览、账目明细、月度预算、分类管理组织日常操作。支持收入与支出的新增、编辑、删除、自定义分类、组合筛选、三类统计图表和预算 80% 提醒。
 
 ## 环境要求
