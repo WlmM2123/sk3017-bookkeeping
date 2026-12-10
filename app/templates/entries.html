@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}账目明细 · 拾记{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div>
+    <h1>账目明细</h1>
+    <p class="page-subtitle">查询收支流水，编辑或删除已记账目。</p>
+  </div>
+</section>
+{% include "filters.html" %}
+<section class="panel records-panel" id="records">
+  <div class="records-heading">
+    <div><div class="panel-heading records-title"><div><h2>账目明细</h2><p>{{ filters.month }} · 共 {{ total_entries }} 笔记录</p></div></div></div>
+    <a class="text-action" href="{{ url_for('main.dashboard', month=filters.month, category=filters.category_id, type=filters.entry_type) }}">查看收支图表</a>
+  </div>
+  {% if entries %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>项目</th><th>分类</th><th>日期</th><th>金额</th><th class="action-column">操作</th></tr></thead>
+      <tbody>
+        {% for entry in entries %}
+        <tr>
+          <td><div class="entry-title"><span class="category-mark {% if entry.entry_type == 'income' %}mark-income{% endif %}">{{ entry.category.name[:1] }}</span><span><strong>{{ entry.note or entry.category.name }}</strong><small>{{ '收入' if entry.entry_type == 'income' else '支出' }}记录</small></span></div></td>
+          <td><span class="category-pill">{{ entry.category.name }}</span></td>
+          <td class="date-cell">{{ entry.occurred_on.strftime('%Y-%m-%d') }}</td>
+          <td class="amount-cell {% if entry.entry_type == 'income' %}amount-income{% endif %}">{{ '+' if entry.entry_type == 'income' else '−' }}{{ entry.amount|money }}</td>
+          <td class="row-actions">
+            <a class="icon-button" href="{{ url_for('main.edit_entry', entry_id=entry.id, month=filters.month, category=filters.category_id, type=filters.entry_type) }}" aria-label="编辑记录">编辑</a>
+            <form method="post" action="{{ url_for('main.delete_entry', entry_id=entry.id, month=filters.month, category=filters.category_id, type=filters.entry_type) }}" onsubmit="return confirm('确定删除这条记录吗？删除后无法恢复。')">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="icon-button danger-action" type="submit">删除</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="table-footer"><span>第 {{ page }} / {{ page_count }} 页</span><div class="pagination">
+    {% if page > 1 %}<a href="{{ url_for('main.entries', month=filters.month, category=filters.category_id, type=filters.entry_type, page=page-1) }}">上一页</a>{% else %}<span class="disabled">上一页</span>{% endif %}
+    {% if page < page_count %}<a href="{{ url_for('main.entries', month=filters.month, category=filters.category_id, type=filters.entry_type, page=page+1) }}">下一页</a>{% else %}<span class="disabled">下一页</span>{% endif %}
+  </div></div>
+  {% else %}
+  <div class="empty-table"><span class="empty-illustration">◌</span><strong>暂无符合条件的账目</strong><span>调整筛选条件，或者先记下第一笔收支。</span><a class="button button-primary button-small" href="{{ url_for('main.create_entry', month=filters.month, category=filters.category_id, type=filters.entry_type) }}">新增记录</a></div>
+  {% endif %}
+</section>
+
+{% endblock %}

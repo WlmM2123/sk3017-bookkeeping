@@ -1,0 +1,19 @@
+<form class="filter-bar" method="get" action="{{ url_for(filter_endpoint) }}">
+  <label class="filter-field month-filter"><span>统计月份</span><input type="month" name="month" min="1000-06" max="9999-11" value="{{ filters.month }}"></label>
+  <label class="filter-field"><span>收支类型</span>
+    <select name="type">
+      <option value="">全部类型</option>
+      <option value="expense" {% if filters.entry_type == 'expense' %}selected{% endif %}>支出</option>
+      <option value="income" {% if filters.entry_type == 'income' %}selected{% endif %}>收入</option>
+    </select>
+  </label>
+  <label class="filter-field"><span>分类</span>
+    <select name="category">
+      <option value="">全部分类</option>
+      {% for category in categories %}
+        <option value="{{ category.id }}" {% if filters.category_id == category.id %}selected{% endif %}>{{ category.name }} · {{ entry_type_labels[category.entry_type] }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <div class="filter-actions"><button class="button button-dark" type="submit">应用筛选</button><a class="button button-quiet" href="{{ url_for(filter_endpoint) }}">重置</a></div>
+</form>

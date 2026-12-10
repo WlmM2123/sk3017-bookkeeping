@@ -1,10 +1,10 @@
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.extensions import db
-from app.models import Entry
+from app.models import Category, Entry
 
 
 def test_create_entry_stores_decimal_amount_and_shows_confirmation(client, app):
@@ -70,9 +70,12 @@ def test_dashboard_handles_empty_month_and_combined_filters(client):
 
     assert response.status_code == 200
     assert "2024-02" in content
-    assert "这个月还没有记录" in content
+    assert "chart-data" in content
     assert 'value="expense" selected' in content
     assert 'value="3" selected' in content
+    records = client.get("/entries?month=2024-02&type=expense&category=3")
+    assert "暂无符合条件的账目" in records.get_data(as_text=True)
+    assert "chart-data" not in records.get_data(as_text=True)
 
 
 def test_edit_entry_preserves_selected_month(client, app):
@@ -139,6 +142,23 @@ def test_add_custom_category(client, app):
     assert "宠物用品" in response.get_data(as_text=True)
 
 
+def test_duplicate_custom_category_is_not_inserted(client, app):
+    client.post("/categories", data={"name": "宠物用品", "entry_type": "expense"})
+    response = client.post(
+        "/categories",
+        data={"name": "宠物用品", "entry_type": "expense"},
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    assert "这个分类已经存在" in response.get_data(as_text=True)
+    assert db.session.scalar(
+        select(func.count()).select_from(Category).where(
+            Category.name == "宠物用品",
+            Category.entry_type == "expense",
+        )
+    ) == 1
+
+
 def test_invalid_date_is_rejected(client, app):
     response = client.post(
         "/entries/new",
@@ -155,4 +175,29 @@ def test_invalid_date_is_rejected(client, app):
     assert "请输入有效日期" in response.get_data(as_text=True)
     with app.app_context():
         assert db.session.scalar(select(Entry.id)) is None
+
+
+def test_expenses_are_separated_into_dashboard_entries_categories_and_budgets(client):
+    dashboard = client.get("/?month=2024-02")
+    entries = client.get("/entries?month=2024-02")
+    categories = client.get("/categories")
+    budgets = client.get("/budgets?month=2024-02")
+
+    assert dashboard.status_code == 200
+    assert "chart-data" in dashboard.get_data(as_text=True)
+    assert entries.status_code == 200
+    assert "账目明细" in entries.get_data(as_text=True)
+    assert "chart-data" not in entries.get_data(as_text=True)
+    assert categories.status_code == 200
+    assert "支出分类" in categories.get_data(as_text=True)
+    assert "收入分类" in categories.get_data(as_text=True)
+    assert budgets.status_code == 200
+    assert "月度预算" in budgets.get_data(as_text=True)
+    assert "保存预算" in budgets.get_data(as_text=True)
+
+
+def test_new_entry_reached_from_a_past_month_defaults_to_that_month(client):
+    response = client.get("/entries/new?month=2024-02")
+    assert response.status_code == 200
+    assert 'value="2024-02-01"' in response.get_data(as_text=True)
 

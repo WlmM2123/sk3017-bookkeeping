@@ -16,12 +16,19 @@
     <aside class="sidebar">
       <a class="brand" href="{{ url_for('main.dashboard') }}" aria-label="拾记首页">
         <span class="brand-mark" aria-hidden="true">拾</span>
-        <span class="brand-copy"><strong>拾记</strong><small>PERSONAL FINANCE</small></span>
+        <span class="brand-copy"><strong>拾记</strong><small>个人记账本</small></span>
       </a>
       <div class="sidebar-label">工作空间</div>
       <nav class="main-nav" aria-label="主导航">
-        <a class="nav-link active" href="{{ url_for('main.dashboard') }}"><span class="nav-icon">◫</span>收支总览</a>
-        <a class="nav-link" href="{{ url_for('main.dashboard') }}#records"><span class="nav-icon">↗</span>账目明细</a>
+        {% for key, label, symbol in [
+          ('dashboard', '收支总览', '◫'), ('entries', '账目明细', '≡'),
+          ('budgets', '月度预算', '◉'), ('categories', '分类管理', '▦')
+        ] %}
+          {% set href = url_for('main.' ~ key, month=filters.month) if filters is defined and key != 'categories' else url_for('main.' ~ key) %}
+          <a class="nav-link{% if section == key %} active{% endif %}" href="{{ href }}"{% if section == key %} aria-current="page"{% endif %}>
+            <span class="nav-icon" aria-hidden="true">{{ symbol }}</span>{{ label }}
+          </a>
+        {% endfor %}
       </nav>
       <div class="sidebar-bottom">
         <div class="private-note"><span class="privacy-dot"></span><span>本地单人账本<br><small>数据保存在你的数据库</small></span></div>
@@ -30,10 +37,12 @@
 
     <main class="main-area">
       <header class="topbar">
-        <div class="breadcrumb"><span>个人空间</span><span class="crumb-divider">/</span><strong>{% block page_name %}收支总览{% endblock %}</strong></div>
+        <div class="breadcrumb">个人账本</div>
         <div class="topbar-actions">
           <span class="today-label">{{ today_label if today_label is defined else '' }}</span>
-          <a class="button button-primary button-small" href="{{ url_for('main.create_entry') }}"><span aria-hidden="true">＋</span> 记一笔</a>
+          {% if request.endpoint not in ('main.create_entry', 'main.edit_entry') %}
+            <a class="button button-primary" href="{{ url_for('main.create_entry', month=filters.month) if filters is defined else url_for('main.create_entry') }}"><span aria-hidden="true">＋</span> 记一笔</a>
+          {% endif %}
         </div>
       </header>
 
@@ -48,7 +57,6 @@
       {% endwith %}
 
       {% block content %}{% endblock %}
-      <footer class="page-footer"><span>拾记 · 认真记下每一笔</span><span>个人财务空间</span></footer>
     </main>
   </div>
   {% block scripts %}{% endblock %}

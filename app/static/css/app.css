@@ -81,6 +81,18 @@ h1 { margin: 0; font-size: 25px; font-weight: 650; letter-spacing: -.65px; }
 .summary-value { margin-top: 12px; color: #2b3c33; font-size: 23px; font-weight: 650; letter-spacing: -.55px; font-variant-numeric: tabular-nums; }
 .summary-unit { margin-left: 5px; color: #839087; font-size: 11px; font-weight: 500; }
 .summary-caption { margin-top: 4px; color: #9aa59e; font-size: 9px; }
+.budget-panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; margin-top: 15px; padding: 16px 17px; }
+.budget-panel.budget-panel-warning { border-color: #e7b989; background: #fff8ed; }
+.budget-information { flex: 1 1 250px; }
+.budget-information h2 { margin: 0 0 6px; font-size: 13px; }
+.budget-information p { margin: 6px 0 0; }
+.budget-information .budget-hint { color: #5e6e64; font-size: 11px; }
+.budget-information .budget-warning { color: #8b3f07; font-size: 13px; font-weight: 700; }
+.budget-information progress { display: block; width: min(100%, 320px); height: 10px; margin-top: 9px; accent-color: var(--green-dark); }
+.budget-panel-warning progress { accent-color: #ab520c; }
+.budget-actions, .budget-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.budget-actions .button { min-height: 35px; }
+.budget-form .filter-field { width: 145px; min-width: 0; }
 .charts-grid { display: grid; grid-template-columns: 1fr 1.55fr; grid-template-rows: 229px 211px; gap: 13px; margin-top: 15px; }
 .panel { border: 1px solid #ecefea; border-radius: 11px; background: #fff; box-shadow: var(--shadow); }
 .chart-panel { position: relative; min-width: 0; padding: 15px 17px 12px; overflow: hidden; }
@@ -111,6 +123,13 @@ td { height: 55px; padding: 7px 17px; border-top: 1px solid #f0f2ef; color: #6a7
 .category-mark { display: grid; width: 29px; height: 29px; flex: none; place-items: center; border-radius: 9px; background: #f9eee8; color: #cf8b70; font-size: 12px; font-weight: 600; }
 .mark-income { background: #e8f3eb; color: #5b9a74; }
 .entry-title strong { display: block; max-width: 260px; overflow: hidden; color: #44534a; font-size: 10px; font-weight: 600; text-overflow: ellipsis; }
+.categories-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; align-items: start; }
+.category-list { padding: 16px 18px; }
+.category-list h2 { margin: 0 0 10px; font-size: 16px; }
+.category-list ul { padding: 0; margin: 0; list-style: none; }
+.category-list li { display: flex; align-items: center; gap: 10px; min-height: 46px; border-top: 1px solid var(--line); }
+.category-list li a:hover { text-decoration: underline; }
+.category-count { margin-left: auto; color: #617168; font-size: 12px; }
 .entry-title small { display: block; margin-top: 4px; color: #a7b0aa; font-size: 8px; }
 .category-pill { display: inline-flex; padding: 4px 8px; border-radius: 20px; background: #f4f6f3; color: #78867d; font-size: 9px; }
 .date-cell { color: #89958d; font-variant-numeric: tabular-nums; }
@@ -200,12 +219,15 @@ td { height: 55px; padding: 7px 17px; border-top: 1px solid #f0f2ef; color: #6a7
 }
 
 @media (max-width: 720px) {
-  .sidebar { position: sticky; inset: 0 0 auto; width: 100%; height: 57px; flex-direction: row; align-items: center; justify-content: space-between; padding: 0 15px; border-right: 0; border-bottom: 1px solid #eef0ec; }
+  .sidebar { position: sticky; inset: 0 0 auto; width: 100%; height: auto; gap: 8px; padding: 10px 14px 7px; border-right: 0; border-bottom: 1px solid #eef0ec; }
   .brand { gap: 8px; margin: 0; }
   .brand-mark { width: 31px; height: 31px; border-radius: 10px 10px 10px 4px; font-size: 15px; }
   .brand-copy strong { font-size: 14px; }
   .brand-copy small { font-size: 7px; }
-  .sidebar-label, .main-nav, .sidebar-bottom { display: none; }
+  .sidebar-label, .sidebar-bottom, .nav-icon { display: none; }
+  .main-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .nav-link { justify-content: center; min-height: 38px; padding: 0 4px; white-space: nowrap; }
+  .categories-grid { grid-template-columns: 1fr; }
   .main-area { margin: 0; padding: 0 14px 18px; }
   .topbar { height: 49px; }
   .breadcrumb { font-size: 9px; }

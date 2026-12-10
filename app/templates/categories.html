@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}分类管理 · 拾记{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div>
+    <h1>分类管理</h1>
+    <p class="page-subtitle">按收入和支出管理分类。新分类可在记账时使用。</p>
+  </div>
+</section>
+<form method="post" action="{{ url_for('main.create_category') }}" class="filter-bar">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label class="filter-field"><span>分类名称</span><input type="text" name="name" maxlength="40" required placeholder="例如：宠物"></label>
+  <label class="filter-field">
+    <span>收支类型</span>
+    <select name="entry_type"><option value="expense">支出</option><option value="income">收入</option></select>
+  </label>
+  <button class="button button-dark" type="submit">添加分类</button>
+</form>
+<div class="categories-grid">
+  {% for kind in ['expense', 'income'] %}
+    <section class="panel category-list">
+      <h2>{{ entry_type_labels[kind] }}分类</h2>
+      <ul>
+        {% for category, count in categories if category.entry_type == kind %}
+          <li>
+            <span class="category-mark{% if kind == 'income' %} mark-income{% endif %}" aria-hidden="true">{{ category.name[:1] }}</span>
+            <a href="{{ url_for('main.entries', category=category.id, type=kind) }}">{{ category.name }}</a>
+            <span class="category-count">{{ count }} 笔</span>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endfor %}
+</div>
+{% endblock %}
