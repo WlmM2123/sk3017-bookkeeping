@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from app.models import Category, Entry
+from app.models import Category, Entry, MonthlyBudget
 
 
 EXPENSE_NAMES = ["餐饮", "交通", "学习", "娱乐", "居住", "医疗", "其他支出"]
@@ -56,6 +56,18 @@ def seed_demo_data(session, today):
     session.add_all(entries)
     session.commit()
     return len(entries)
+
+
+def seed_demo_budget(session, today):
+    month = today.strftime("%Y-%m")
+    budget = session.scalar(
+        select(MonthlyBudget).where(MonthlyBudget.month == month)
+    )
+    if budget is None:
+        session.add(MonthlyBudget(month=month, amount=Decimal("15000.00")))
+        session.commit()
+        return True
+    return False
 
 
 def _subtract_months(year, month, offset):

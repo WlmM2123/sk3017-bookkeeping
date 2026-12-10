@@ -4,10 +4,12 @@ from decimal import Decimal, InvalidOperation
 
 from flask import current_app, flash, redirect, render_template, request, url_for
 from sqlalchemy import extract, func, select
+from sqlalchemy.dialects.mysql import insert as mysql_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from app.extensions import db
 from app.main import main_bp
-from app.models import Category, Entry
+from app.models import Category, Entry, MonthlyBudget
 
 ENTRY_TYPES = {"expense", "income"}
 ENTRY_TYPE_LABELS = {"expense": "支出", "income": "收入"}
@@ -22,32 +24,16 @@ def dashboard():
         select(Category).order_by(Category.entry_type, Category.name)
     ).all()
 
-    entries_query = (
-        select(Entry)
-        .join(Entry.category)
-        .where(Entry.occurred_on >= start_date, Entry.occurred_on < end_date)
-    )
-    entries_query = apply_entry_filters(entries_query, filters)
-    count_query = select(func.count()).select_from(entries_query.subquery())
-    total_entries = db.session.scalar(count_query) or 0
-    page_size = current_app.config["PAGE_SIZE"]
-    page_count = max(1, (total_entries + page_size - 1) // page_size)
-    page = _positive_int(request.args.get("page"), 1)
-    page = min(page, page_count)
-    entries = db.session.scalars(
-        entries_query.order_by(Entry.occurred_on.desc(), Entry.id.desc())
-        .limit(page_size)
-        .offset((page - 1) * page_size)
-    ).all()
-
     totals_query = (
-        select(Category.entry_type, func.coalesce(func.sum(Entry.amount), 0))
+        select(Category.entry_type, func.sum(Entry.amount), func.count(Entry.id))
         .select_from(Entry)
         .join(Entry.category)
         .where(Entry.occurred_on >= start_date, Entry.occurred_on < end_date)
     )
     totals_query = apply_category_filters(totals_query, filters)
-    totals = dict(db.session.execute(totals_query.group_by(Category.entry_type)).all())
+    rows = db.session.execute(totals_query.group_by(Category.entry_type)).all()
+    totals = {kind: amount for kind, amount, _ in rows}
+    budget_status = get_budget_status(start_date, end_date)
 
     pie_query = (
         select(Category.name, func.sum(Entry.amount))
@@ -74,14 +60,14 @@ def dashboard():
     return render_template(
         "dashboard.html",
         categories=categories,
-        entries=entries,
         filters=filters,
-        page=page,
-        page_count=page_count,
-        total_entries=total_entries,
+        section="dashboard",
+        filter_endpoint="main.dashboard",
+        total_entries=sum(count for _, _, count in rows),
         month_income=Decimal(totals.get("income", 0)),
         month_expense=Decimal(totals.get("expense", 0)),
         month_balance=Decimal(totals.get("income", 0)) - Decimal(totals.get("expense", 0)),
+        **budget_status,
         pie_data=pie_data,
         month_labels=month_labels,
         has_monthly_data=has_monthly_data,
@@ -92,6 +78,78 @@ def dashboard():
         has_daily_data=has_daily_data,
         entry_type_labels=ENTRY_TYPE_LABELS,
     )
+
+
+@main_bp.get("/entries")
+def entries():
+    filters = read_filters()
+    start = date(filters["year"], filters["month_number"], 1)
+    query = apply_category_filters(
+        select(Entry)
+        .join(Entry.category)
+        .where(Entry.occurred_on >= start, Entry.occurred_on < _next_month(start)),
+        filters,
+    )
+    total = db.session.scalar(select(func.count()).select_from(query.subquery())) or 0
+    page_size = current_app.config["PAGE_SIZE"]
+    page_count = max(1, (total + page_size - 1) // page_size)
+    page = min(_positive_int(request.args.get("page"), 1), page_count)
+    rows = db.session.scalars(
+        query.order_by(Entry.occurred_on.desc(), Entry.id.desc())
+        .limit(page_size)
+        .offset((page - 1) * page_size)
+    ).all()
+    categories = db.session.scalars(select(Category).order_by(Category.entry_type, Category.name)).all()
+    return render_template(
+        "entries.html", section="entries", filters=filters, filter_endpoint="main.entries",
+        entries=rows, categories=categories, page=page, page_count=page_count,
+        total_entries=total, entry_type_labels=ENTRY_TYPE_LABELS,
+    )
+
+
+@main_bp.get("/categories")
+def categories():
+    rows = db.session.execute(
+        select(Category, func.count(Entry.id))
+        .outerjoin(Category.entries)
+        .group_by(Category.id)
+        .order_by(Category.entry_type, Category.name)
+    ).all()
+    return render_template(
+        "categories.html", section="categories", categories=rows,
+        entry_type_labels=ENTRY_TYPE_LABELS,
+    )
+
+
+@main_bp.get("/budgets")
+def budgets():
+    filters = read_filters()
+    start = date(filters["year"], filters["month_number"], 1)
+    return render_template(
+        "budgets.html", section="budgets", filters=filters,
+        **get_budget_status(start, _next_month(start)),
+    )
+
+
+def get_budget_status(start, end):
+    budget = db.session.scalar(
+        select(MonthlyBudget).where(MonthlyBudget.month == start.strftime("%Y-%m"))
+    )
+    spent = Decimal(db.session.scalar(
+        select(func.coalesce(func.sum(Entry.amount), 0))
+        .join(Entry.category)
+        .where(
+            Entry.occurred_on >= start,
+            Entry.occurred_on < end,
+            Category.entry_type == "expense",
+        )
+    ))
+    return {
+        "monthly_budget": budget,
+        "budget_spent": spent,
+        "budget_percent": spent * 100 / budget.amount if budget else None,
+        "budget_warning": budget is not None and spent > budget.amount * Decimal("0.80"),
+    }
 
 
 @main_bp.route("/entries/new", methods=["GET", "POST"])
@@ -111,7 +169,7 @@ def delete_entry(entry_id):
     db.session.delete(entry)
     db.session.commit()
     flash("这条记录已删除。", "success")
-    return redirect_to_dashboard()
+    return redirect_to_filtered_page("main.entries")
 
 
 @main_bp.post("/categories")
@@ -135,18 +193,57 @@ def create_category():
             db.session.add(Category(name=name, entry_type=entry_type))
             db.session.commit()
             flash(f"已添加“{name}”分类。", "success")
-    return redirect_to_dashboard()
+    return redirect(url_for("main.categories"))
+
+
+@main_bp.post("/budgets")
+def save_budget():
+    month = request.form.get("month", "")
+    if parse_month(month) is None:
+        flash("请先选择有效的预算月份。", "error")
+        return redirect(url_for("main.budgets"))
+    amount = parse_amount(request.form.get("amount", "").strip())
+    if amount is None or amount <= 0:
+        flash("月预算必须是大于 0 且最多保留两位小数的金额。", "error")
+        return redirect(url_for("main.budgets", month=month))
+
+    values = {"month": month, "amount": amount}
+    if db.engine.dialect.name == "mysql":
+        statement = mysql_insert(MonthlyBudget).values(**values)
+        statement = statement.on_duplicate_key_update(
+            amount=amount, updated_at=func.current_timestamp()
+        )
+    else:
+        statement = sqlite_insert(MonthlyBudget).values(**values)
+        statement = statement.on_conflict_do_update(
+            index_elements=[MonthlyBudget.month],
+            set_={"amount": amount, "updated_at": func.current_timestamp()},
+        )
+    db.session.execute(statement)
+    db.session.commit()
+    flash(f"{month} 的月预算已保存。", "success")
+    return redirect(url_for("main.budgets", month=month))
+
+
+@main_bp.post("/budgets/<int:budget_id>/delete")
+def delete_budget(budget_id):
+    budget = db.get_or_404(MonthlyBudget, budget_id)
+    db.session.delete(budget)
+    db.session.commit()
+    flash(f"{budget.month} 的月预算已清除。", "success")
+    return redirect(url_for("main.budgets", month=budget.month))
 
 
 def entry_form(entry=None):
     categories = db.session.scalars(
         select(Category).order_by(Category.entry_type, Category.name)
     ).all()
+    filters = read_filters()
     values = {
         "amount": "" if entry is None else f"{entry.amount:.2f}",
         "entry_type": "expense" if entry is None else entry.category.entry_type,
         "category_id": "" if entry is None else str(entry.category_id),
-        "occurred_on": date.today().isoformat() if entry is None else entry.occurred_on.isoformat(),
+        "occurred_on": default_entry_date(filters) if entry is None else entry.occurred_on.isoformat(),
         "note": "" if entry is None else entry.note,
     }
     if request.method == "POST":
@@ -180,26 +277,25 @@ def entry_form(entry=None):
             db.session.add(entry)
             db.session.commit()
             flash("记录已保存。", "success")
-            return redirect_to_dashboard()
+            return redirect_to_filtered_page("main.entries", default_month=occurred_on.strftime("%Y-%m"))
 
     return render_template(
         "entry_form.html",
+        section="entries",
         entry=entry,
         values=values,
         categories=categories,
-        filters=read_filters(),
+        filters=filters,
         entry_type_labels=ENTRY_TYPE_LABELS,
     )
 
 
 def read_filters():
-    month_value = request.values.get("month", date.today().strftime("%Y-%m"))
-    try:
-        selected_month = datetime.strptime(month_value, "%Y-%m").date().replace(day=1)
-        if selected_month.strftime("%Y-%m") != month_value:
-            raise ValueError
-    except ValueError:
-        selected_month = date.today().replace(day=1)
+    current_month = date.today().replace(day=1)
+    month_value = request.values.get("month", current_month.strftime("%Y-%m"))
+    selected_month = parse_month(month_value)
+    if selected_month is None:
+        selected_month = current_month
         flash("月份格式无效，已切换到本月。", "error")
 
     entry_type = request.values.get("type") or None
@@ -222,11 +318,15 @@ def read_filters():
     }
 
 
-def apply_entry_filters(query, filters):
-    query = apply_category_filters(query, filters)
-    if filters["entry_type"]:
-        query = query.where(Category.entry_type == filters["entry_type"])
-    return query
+def parse_month(value):
+    try:
+        month = datetime.strptime(value, "%Y-%m").date()
+    except ValueError:
+        return None
+    if date(1000, 6, 1) <= month <= date(9999, 11, 1):
+        if month.strftime("%Y-%m") == value:
+            return month
+    return None
 
 
 def apply_category_filters(query, filters):
@@ -324,12 +424,19 @@ def parse_date(raw_value):
         return None
 
 
-def redirect_to_dashboard():
+def default_entry_date(filters):
+    today = date.today()
+    if filters["month"] == today.strftime("%Y-%m"):
+        return today.isoformat()
+    return f"{filters['month']}-01"
+
+
+def redirect_to_filtered_page(endpoint, default_month=None):
     filters = read_filters()
     return redirect(
         url_for(
-            "main.dashboard",
-            month=filters["month"],
+            endpoint,
+            month=default_month if default_month and not request.values.get("month") else filters["month"],
             category=filters["category_id"],
             type=filters["entry_type"],
         )

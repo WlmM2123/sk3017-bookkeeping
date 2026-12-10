@@ -55,9 +55,11 @@ def register_cli_commands(app):
     @app.cli.command("init-db")
     def init_db():
         """Create the configured database tables and built-in categories."""
-        from app.models import Category, DEFAULT_CATEGORIES
+        from app.models import Category, DEFAULT_CATEGORIES, Entry
 
         db.create_all()
+        for index in Entry.__table__.indexes:
+            index.create(bind=db.engine, checkfirst=True)
         for name, entry_type in DEFAULT_CATEGORIES:
             existing = db.session.scalar(
                 select(Category).where(
@@ -74,7 +76,7 @@ def register_cli_commands(app):
     def seed_demo():
         """Add 60 example records across the current and two prior months."""
         from app.models import Category, DEFAULT_CATEGORIES
-        from app.seed import seed_demo_data
+        from app.seed import seed_demo_budget, seed_demo_data
 
         db.create_all()
         if db.session.scalar(select(func.count()).select_from(Category)) == 0:
@@ -97,7 +99,10 @@ def register_cli_commands(app):
             )
             db.session.commit()
         created_count = seed_demo_data(db.session, date.today())
+        budget_created = seed_demo_budget(db.session, date.today())
         if created_count == 0:
             print("Demo records already exist. No records were added.")
         else:
             print(f"Added {created_count} demo records.")
+        if budget_created:
+            print("Added a 15,000.00 demo budget for the current month.")

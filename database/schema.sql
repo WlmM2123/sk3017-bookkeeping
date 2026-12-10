@@ -32,6 +32,17 @@ CREATE TABLE IF NOT EXISTS entries (
   CONSTRAINT chk_entries_amount CHECK (amount >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+CREATE TABLE IF NOT EXISTS monthly_budgets (
+  id INT NOT NULL AUTO_INCREMENT,
+  month CHAR(7) NOT NULL,
+  amount DECIMAL(12, 2) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  CONSTRAINT uq_monthly_budgets_month UNIQUE (month),
+  CONSTRAINT chk_monthly_budgets_amount CHECK (amount > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 INSERT IGNORE INTO categories (name, entry_type) VALUES
   ('餐饮', 'expense'), ('交通', 'expense'), ('学习', 'expense'),
   ('娱乐', 'expense'), ('居住', 'expense'), ('医疗', 'expense'),
